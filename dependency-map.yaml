@@ -1,0 +1,48 @@
+version: "1.0"
+
+services:
+  - name: api-gateway
+    type: application
+    helm_release: api-gateway
+    depends_on: [auth-service, user-service, product-service]
+    infrastructure: [redis, postgres]
+
+  - name: auth-service
+    type: application
+    helm_release: auth-svc
+    depends_on: [user-service]
+    infrastructure: [postgres, redis]
+
+  - name: user-service
+    type: application
+    helm_release: user-svc
+    depends_on: []
+    infrastructure: [postgres]
+
+  - name: product-service
+    type: application
+    helm_release: product-svc
+    depends_on: [inventory-service]
+    infrastructure: [postgres, elasticsearch]
+
+  - name: inventory-service
+    type: application
+    helm_release: inventory-svc
+    depends_on: []
+    infrastructure: [postgres]
+
+  - name: notification-service
+    type: application
+    helm_release: notification-svc
+    depends_on: [user-service]
+    infrastructure: [redis, sqs]
+
+infrastructure:
+  - name: postgres
+    type: database
+  - name: redis
+    type: cache
+  - name: elasticsearch
+    type: search
+  - name: sqs
+    type: queue
