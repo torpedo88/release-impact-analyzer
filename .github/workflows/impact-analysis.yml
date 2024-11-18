@@ -1,0 +1,58 @@
+name: Release Impact Analysis
+
+on:
+  pull_request:
+    paths:
+      - "dependency-map.yaml"
+      - "**/*.py"
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Detect changed services
+        id: detect
+        run: |
+          # Detect services whose code changed in this PR.
+          # In a real setup, map changed file paths to service names.
+          # For demonstration, analyze all services listed in the PR body
+          # or fall back to a default.
+          CHANGED=$(git diff --name-only origin/main...HEAD \
+            | grep -oP '(?<=services/)[^/]+' \
+            | sort -u \
+            | paste -sd ',' -)
+          if [ -z "$CHANGED" ]; then
+            echo "No service changes detected."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run impact analysis
+        if: steps.detect.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          release-impact analyze \
+            --config dependency-map.yaml \
+            --changed-services "${{ steps.detect.outputs.changed }}" \
+            --output-format markdown \
+            --pr-comment ${{ github.event.pull_request.number }}
+
+      - name: Run tests
+        run: pytest tests/ -v
